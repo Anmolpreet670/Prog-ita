@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gioco dell'Oca Multiplayer</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:#2b1f5c;text-align:center;margin:0;padding:16px;color:#2c3e50;min-height:100vh}
+.container{max-width:850px;margin:0 auto}
+h1{margin:6px 0 10px;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.45);font-size:clamp(22px,4.5vw,36px)}
+.pannello{background:rgba(255,255,255,.9);backdrop-filter:blur(8px);padding:18px;border-radius:16px;max-width:560px;margin:16px auto;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.pannello h3{margin:0 0 8px}
+.pannello h4{margin:14px 0 6px}
+.pannello p{margin:4px 0;text-align:left;font-size:15px}
+button{background:linear-gradient(180deg,#4aa8ee,#3498db);color:#fff;border:none;padding:11px 18px;font-size:16px;font-weight:bold;border-radius:10px;cursor:pointer;margin:4px;box-shadow:0 4px 0 #226a9c;transition:transform .1s,box-shadow .1s,filter .2s}
+button:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+button:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #226a9c}
+button:disabled{background:#95a5a6;box-shadow:0 4px 0 #6c7a7b;cursor:not-allowed}
+button.secondario{background:linear-gradient(180deg,#95a5a6,#7f8c8d);box-shadow:0 4px 0 #5d6869;padding:8px 12px;font-size:14px}
+#btnTira{font-size:19px;padding:13px 26px;background:linear-gradient(180deg,#ff8a5c,#e8552d);box-shadow:0 4px 0 #a73a1a}
+#btnTira:disabled{background:#95a5a6;box-shadow:0 4px 0 #6c7a7b}
+#btnRicomincia{background:linear-gradient(180deg,#3fdc84,#2ecc71);box-shadow:0 4px 0 #1b8a4b}
+
+/* pannello di gioco */
+.gioco{max-width:850px;padding:12px 14px}
+@media (min-height:720px){.gioco{position:sticky;top:8px;z-index:50}}
+.legenda{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.badge-giocatore{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:4px 10px;border-radius:20px;background:#ecf0f1;border:2px solid transparent;transition:all .25s}
+.badge-giocatore.attivo{border-color:var(--c);background:#fff;box-shadow:0 0 12px var(--c);transform:scale(1.06)}
+.pallino-legenda{width:14px;height:14px;border-radius:50%;background:var(--c);display:inline-block}
+.pos{background:rgba(0,0,0,.1);border-radius:10px;padding:0 7px;font-size:12px}
+.barra{display:block;width:40px;height:6px;background:#d5dbdf;border-radius:4px;overflow:hidden}
+.barra i{display:block;height:100%;background:var(--c);transition:width .3s}
+#indicatoreTurno{font-size:19px;font-weight:bold;margin-bottom:6px;padding:6px;border-radius:10px;background:#f8f9fa}
+#statoGioco{margin-top:8px;font-size:15px;min-height:22px}
+.comandi{display:flex;justify-content:center;align-items:center;flex-wrap:wrap}
+
+/* dadi veri, con i puntini */
+#dadi{display:flex;gap:14px;justify-content:center;align-items:center;min-height:74px;margin:6px 0}
+.die{width:58px;height:58px;background:linear-gradient(145deg,#fff,#e4e6f0);border-radius:14px;box-shadow:0 5px 0 #b3b7ca,0 9px 14px rgba(0,0,0,.35);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:8px;gap:1px}
+.die span{display:flex;align-items:center;justify-content:center}
+.die span.pip::after{content:"";width:11px;height:11px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#666,#111)}
+#dadi.rotola .die{animation:rotola .3s linear infinite}
+#dadi.rotola .die:nth-child(2){animation-direction:reverse}
+#dadi.atterra .die{animation:atterra .4s ease-out}
+@keyframes rotola{0%{transform:rotate(0) translateY(0)}50%{transform:rotate(180deg) translateY(-14px)}100%{transform:rotate(360deg) translateY(0)}}
+@keyframes atterra{0%{transform:scale(1.5) rotate(-18deg)}60%{transform:scale(.92) rotate(4deg)}100%{transform:scale(1)}}
+
+/* tabellone a serpentina */
+.tabellone{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:20px}
+.casella{position:relative;height:104px;border-radius:14px;border:2px solid rgba(255,255,255,.75);background:linear-gradient(160deg,rgba(255,255,255,.96),rgba(228,233,236,.92));display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:5px 3px;box-shadow:0 4px 10px rgba(0,0,0,.2),inset 0 -3px 0 rgba(0,0,0,.06);scroll-margin-top:260px;scroll-margin-bottom:24px;transition:box-shadow .25s,transform .25s}
+.casella.corrente{box-shadow:0 0 0 3px #fff,0 0 20px 6px rgba(255,255,255,.85);transform:scale(1.04);z-index:2}
+.num{position:absolute;top:5px;left:6px;font-size:12px;font-weight:800;background:rgba(0,0,0,.14);color:#333;border-radius:10px;padding:0 7px}
+.icona{font-size:30px;line-height:1;margin-top:14px}
+.etichetta-casella{font-size:10px;font-weight:800;letter-spacing:.4px;color:#555;text-transform:uppercase}
+.casella.vuota .icona{opacity:.16;font-size:24px}
+.casella.partenza{background:linear-gradient(160deg,#e3f8e8,#9be3ad);border-color:#28a745}
+.casella.arrivo{background:linear-gradient(160deg,#ffe3e6,#f59aa6);border-color:#dc3545}
+.casella.speciale{background:linear-gradient(160deg,#fff7d6,#ffd95a);border-color:#f0b400}
+.casella.speciale .icona{animation:pulsa 1.6s ease-in-out infinite}
+.casella.bonus{background:linear-gradient(160deg,#dcf6fb,#7fd8e8);border-color:#17a2b8}
+.casella.penalita{background:linear-gradient(160deg,#f9e0ee,#e89bc3);border-color:#c2185b}
+.casella.bonus .icona,.casella.penalita .icona{animation:salticchia 1.6s ease-in-out infinite}
+@keyframes pulsa{50%{transform:scale(1.18)}}
+@keyframes salticchia{50%{transform:translateY(-5px) rotate(8deg)}}
+.contenitore-segnalini{display:flex;gap:2px;justify-content:center;align-items:flex-end;flex-wrap:wrap;min-height:30px}
+
+/* pedoni */
+.segnalino{position:relative;width:22px;height:28px;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}
+.segnalino::before{content:"";position:absolute;left:4px;top:0;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 25%,rgba(255,255,255,.7),transparent 55%),var(--c)}
+.segnalino::after{content:"";position:absolute;left:0;bottom:0;width:22px;height:17px;border-radius:55% 55% 6px 6px;background:radial-gradient(circle at 35% 25%,rgba(255,255,255,.6),transparent 55%),var(--c);border-bottom:3px solid rgba(0,0,0,.25)}
+.segnalino.attivo{animation:pedone .9s ease-in-out infinite}
+@keyframes pedone{50%{transform:translateY(-5px)}}
+
+/* quiz */
+.modal{backdrop-filter:blur(4px);position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:1000}
+.modal-content{animation:entra .25s ease-out;background:#fff;padding:26px;border-radius:16px;max-width:470px;width:92%;box-shadow:0 10px 30px rgba(0,0,0,.35);border-top:8px solid #f0b400}
+.badge-categoria{display:inline-block;background:#3498db;color:#fff;padding:4px 12px;border-radius:20px;font-size:13px;font-weight:bold;margin-bottom:6px}
+#testoDomanda{font-size:18px;font-weight:bold;margin:12px 0}
+.btn-risposta{display:block;width:calc(100% - 8px);background:#ecf0f1;color:#2c3e50;border:2px solid #bdc3c7;box-shadow:0 3px 0 #b3bcc1;text-align:left}
+.btn-risposta:hover:not(:disabled){background:#3498db!important;color:#fff;border-color:#3498db}
+.btn-risposta:disabled{background:#ecf0f1;color:#8a949b;box-shadow:none;opacity:.7}
+.btn-risposta.giusta{background:#2ecc71!important;color:#fff!important;border-color:#1b8a4b;opacity:1;animation:pulsa .5s 2}
+.btn-risposta.sbagliata{background:#e74c3c!important;color:#fff!important;border-color:#a93226;opacity:1;animation:scuoti .12s 4}
+
+/* sfondo colorato e sfocato */
+body::before{content:"";position:fixed;inset:-15%;z-index:-1;filter:blur(45px);animation:sfondo 22s ease-in-out infinite alternate;
+background:radial-gradient(circle at 15% 20%,#ff7eb3 0,transparent 40%),radial-gradient(circle at 85% 15%,#4fe3ff 0,transparent 40%),radial-gradient(circle at 75% 85%,#ffe66d 0,transparent 40%),radial-gradient(circle at 20% 80%,#a18cff 0,transparent 45%)}
+@keyframes sfondo{to{transform:scale(1.12) rotate(8deg)}}
+@keyframes entra{from{transform:scale(.8);opacity:0}}
+
+/* effetti */
+#effetti{position:fixed;inset:0;pointer-events:none;z-index:2000;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.effetto{display:flex;flex-direction:column;align-items:center;font-size:30px;font-weight:800;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.6);animation:pop 1.6s ease-out forwards}
+.effetto .fig{font-size:120px;line-height:1}
+@keyframes pop{0%{transform:scale(.2) rotate(-20deg);opacity:0}25%{transform:scale(1.25) rotate(6deg);opacity:1}40%{transform:scale(1)}80%{opacity:1}100%{transform:translateY(-50px);opacity:0}}
+.coriandolo{position:fixed;left:50%;top:45%;width:10px;height:14px;animation:scoppia 1.5s ease-out forwards}
+@keyframes scoppia{40%{transform:translate(calc(var(--dx)*.7),var(--dy)) rotate(calc(var(--r)*.5))}100%{transform:translate(var(--dx),calc(var(--dy)*-.3 + 300px)) rotate(var(--r));opacity:0}}
+.scuoti{animation:scuoti .12s 4}
+@keyframes scuoti{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+
+@media (max-width:600px){
+  body{padding:8px}
+  .tabellone{gap:5px}
+  .casella{height:80px;border-radius:10px}
+  .icona{font-size:22px;margin-top:12px}
+  .etichetta-casella{font-size:8px}
+  .num{font-size:10px;padding:0 5px}
+  .segnalino{transform:scale(.8);margin:0 -2px}
+  .die{width:48px;height:48px;padding:6px}
+  .die span.pip::after{width:9px;height:9px}
+  .casella{scroll-margin-top:230px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎲 Gioco dell'Oca Multiplayer – Storia e Italiano 🦆</h1>
+
+  <div id="pannelloSetup" class="pannello">
+    <h3>Quanti giocatori partecipano?</h3>
+    <button onclick="avviaPartita(2)">2 Giocatori</button>
+    <button onclick="avviaPartita(3)">3 Giocatori</button>
+    <button onclick="avviaPartita(4)">4 Giocatori</button>
+    <button onclick="avviaPartita(5)">5 Giocatori</button>
+    <h4>Regole</h4>
+    <p>1. Ogni giocatore tira i dadi per muoversi (quando ti mancano 6 caselle o meno, tiri un solo dado).</p>
+    <p>2. Sulle caselle ❓ devi rispondere a una domanda: se sbagli, torni alla casella da cui sei partito.</p>
+    <p>3. Sulle caselle 🐸 avanzi, sulle caselle 🐌 torni indietro. Le altre sono vuote.</p>
+    <p>4. Per arrivare all'ultima casella 🏁 devi fare il numero esatto che ti serve: se tiri di più, resti fermo.</p>
+    <p>5. 🏁 Quando raggiungi l'ultima casella devi superare la prova finale: 3 domande a cui devi rispondere giusto a tutte. Se ne sbagli anche solo una, non vinci e torni alla casella da cui eri partito.</p>
+    <p>6. 🔊 e 🎵 attivano effetti sonori e musica (puoi usare anche la barra spaziatrice per tirare).</p>
+    <p>7. Chi arriva ottiene la sua posizione in classifica. La partita finisce quando tutti tranne uno sono arrivati: l'ultimo rimasto prende l'ultimo posto.</p>
+  </div>
+
+  <div id="pannelloGioco" class="pannello gioco" style="display:none;">
+    <div id="legendaGiocatori" class="legenda"></div>
+    <div id="indicatoreTurno">Turno di: Giocatore 1</div>
+    <div id="dadi"></div>
+    <div class="comandi">
+      <button id="btnTira" onclick="giocaTurno()">Tira i Dadi 🎲</button>
+      <button id="btnRicomincia" onclick="tornaAlMenu()" style="display:none;">Nuova Partita 🔄</button>
+      <button id="btnSuoni" class="secondario" onclick="attivaDisattivaSuoni()">🔊 Suoni</button>
+      <button id="btnMusica" class="secondario" onclick="attivaDisattivaMusica()">🎵 Musica: sì</button>
+    </div>
+    <div id="statoGioco">Clicca su "Tira i Dadi" per iniziare!</div>
+  </div>
+
+  <div id="classifica" class="pannello" style="display:none;"></div>
+
+  <div id="tabellone" class="tabellone"></div>
+</div>
+
+<div id="effetti"></div>
+
+<div id="quizModal" class="modal">
+  <div class="modal-content">
+    <span id="categoriaQuiz" class="badge-categoria">Categoria</span>
+    <p id="testoDomanda">Testo della domanda...</p>
+    <div id="opzioniRisposta"></div>
+  </div>
+</div>
+
+<script>
+// 1. CONFIGURAZIONE
+const TOTALE_CASELLE = 50;
+const COLONNE = 5;
+const QUIZ = [2, 4, 7, 9, 11, 12, 15, 18, 19, 21, 24, 25, 28, 29, 32, 34, 36, 39, 40, 42, 43, 46, 47, 49];
+const BONUS = { 5: 3, 14: 2, 23: 3, 31: 4, 38: 2 };
+const PENALITA = { 8: 3, 17: 2, 26: 4, 35: 3, 44: 2 };
+
+// Prova finale all'ultima casella: quante domande (bisogna rispondere giusto a tutte)
+const DOMANDE_FINALI = 3;
+
+const CONFIG_GIOCATORI = [
+  { nome: "Giocatore 1", colore: "#e74c3c" },
+  { nome: "Giocatore 2", colore: "#3498db" },
+  { nome: "Giocatore 3", colore: "#2ecc71" },
+  { nome: "Giocatore 4", colore: "#f39c12" },
+  { nome: "Giocatore 5", colore: "#9b59b6" }
+];
+
+let giocatori = [];
+let turnoCorrente = 0;
+let domandeDisponibili = [];
+let storicoCaselle = {};
+let classifica = []; // giocatori nell'ordine di arrivo
+let quizFinale = null; // stato della prova finale (null se non in corso)
+const MEDAGLIE = ["🥇", "🥈", "🥉"];
+
+const èQuiz = i => QUIZ.includes(i + 1);
+
+// 2. DATABASE DOMANDE
+const mc = (categoria, domanda, opzioni, rispostaCorretta) => ({ categoria, tipo: "mc", domanda, opzioni, rispostaCorretta });
+const vf = (categoria, domanda, vero) => ({ categoria, tipo: "vf", domanda, opzioni: ["Vero", "Falso"], rispostaCorretta: vero ? "Vero" : "Falso" });
+
+const databaseDomande = [
+  mc("Storia", "In quale anno avvenne la Gloriosa Rivoluzione che portò al trono Guglielmo d'Orange in Inghilterra?", ["1688", "1666", "1707", "1715"], "1688"),
+  vf("Storia", "Guglielmo III d'Orange, già governatore (statolder) dell'Olanda, divenne re d'Inghilterra insieme alla moglie Maria II.", true),
+  vf("Storia", "Il Bill of Rights del 1689 limitò il potere del re a favore del Parlamento.", true),
+  mc("Storia", "Quale re inglese perse il trono nel 1688 a favore di Guglielmo d'Orange?", ["Giacomo II", "Carlo I", "Enrico VIII", "Giorgio III"], "Giacomo II"),
+  mc("Storia", "Quale guerra fu conclusa dalla pace di Utrecht del 1713?", ["Guerra di successione spagnola", "Guerra dei Trent'anni", "Guerra dei Sette Anni", "Guerra dei Cent'anni"], "Guerra di successione spagnola"),
+  vf("Storia", "Con l'Atto di Unione del 1707 Inghilterra e Scozia formarono il Regno di Gran Bretagna.", true),
+  mc("Storia", "In quale anno morì Luigi XIV, il Re Sole?", ["1715", "1689", "1740", "1789"], "1715"),
+  mc("Storia", "Quale città fu fondata dallo zar Pietro il Grande nel 1703?", ["San Pietroburgo", "Mosca", "Kiev", "Stoccolma"], "San Pietroburgo"),
+  mc("Storia", "Quale paese ottenne il Canada dalla Francia nel 1763?", ["Gran Bretagna", "Spagna", "Russia", "Prussia"], "Gran Bretagna"),
+  vf("Storia", "Durante la Guerra dei Sette Anni, Federico II di Prussia era il re di Francia.", false),
+  mc("Storia", "Chi scrisse \"Lo spirito delle leggi\" (1748), opera che propone la separazione dei poteri?", ["Montesquieu", "Voltaire", "Rousseau", "Diderot"], "Montesquieu"),
+  vf("Storia", "Lo Stamp Act del 1765 fu una tassa imposta dalla Gran Bretagna sui documenti stampati nelle colonie americane.", true),
+  mc("Storia", "In quale anno avvenne il Boston Tea Party?", ["1773", "1765", "1783", "1789"], "1773"),
+  mc("Storia", "Chi fu il principale autore della Dichiarazione d'Indipendenza americana del 1776?", ["Thomas Jefferson", "George Washington", "Napoleone Bonaparte", "Abraham Lincoln"], "Thomas Jefferson"),
+  vf("Storia", "La Dichiarazione d'Indipendenza americana fu proclamata dopo l'inizio della Rivoluzione francese.", false),
+  vf("Storia", "La pace di Utrecht (1713) pose fine alla Guerra dei Trent'anni.", false),
+  vf("Storia", "Dopo la Guerra dei Sette Anni la Francia ottenne il Canada dalla Gran Bretagna.", false),
+
+  mc("Italiano", "Chi è l'autore del poema \"Adone\" (1623), massimo esponente della poesia barocca italiana?", ["Giambattista Marino", "Torquato Tasso", "Ludovico Ariosto", "Giacomo Leopardi"], "Giambattista Marino"),
+  vf("Italiano", "La poesia barocca cerca la meraviglia, con metafore ardite e ricche di immagini.", true),
+  mc("Italiano", "Quale opera pubblicò Galileo Galilei nel 1632?", ["Dialogo sopra i due massimi sistemi del mondo", "Il Principe", "La Divina Commedia", "Il Cortegiano"], "Dialogo sopra i due massimi sistemi del mondo"),
+  vf("Italiano", "Galileo scrisse il \"Saggiatore\" (1623) in italiano e non in latino.", true),
+  mc("Italiano", "In quale città nacque nel 1690 l'Accademia dell'Arcadia?", ["Roma", "Venezia", "Napoli", "Firenze"], "Roma"),
+  vf("Italiano", "L'Arcadia nacque per reagire agli eccessi del Barocco e proporre uno stile semplice e naturale.", true),
+  mc("Italiano", "Chi scrisse il romanzo Don Chisciotte della Mancia, la cui prima parte uscì nel 1605?", ["Miguel de Cervantes", "Giambattista Marino", "Carlo Goldoni", "Galileo Galilei"], "Miguel de Cervantes"),
+  vf("Italiano", "Nel Dialogo sopra i due massimi sistemi Galileo fa discutere tre personaggi: Salviati, Sagredo e Simplicio.", true),
+  mc("Italiano", "In quale città nacque Carlo Goldoni nel 1707?", ["Venezia", "Milano", "Napoli", "Torino"], "Venezia"),
+  mc("Italiano", "Quale di queste commedie è stata scritta da Carlo Goldoni?", ["Il servitore di due padroni", "Il Principe", "L'Adone", "Il Cortegiano"], "Il servitore di due padroni"),
+  mc("Italiano", "Quale opera di Pietro Bembo indica Petrarca e Boccaccio come modelli per la lingua letteraria?", ["Prose della volgar lingua", "Il Principe", "Il Saggiatore", "Don Chisciotte della Mancia"], "Prose della volgar lingua"),
+  mc("Italiano", "Quale opera ha scritto Niccolò Machiavelli?", ["Il Principe", "Il Cortegiano", "L'Adone", "Il Saggiatore"], "Il Principe"),
+  vf("Italiano", "Nel Barocco gli scrittori cercano uno stile molto semplice, senza figure retoriche e senza effetti di meraviglia.", false),
+  vf("Italiano", "Carlo Goldoni scrisse molte commedie in dialetto veneziano, oltre che in italiano.", true),
+  vf("Italiano", "Galileo Galilei fu membro dell'Accademia dei Lincei, fondata a Roma nel 1603.", true),
+  vf("Italiano", "Galileo scrisse il Dialogo sopra i due massimi sistemi del mondo in latino.", false),
+  vf("Italiano", "L'Accademia dell'Arcadia voleva continuare lo stile barocco, ricco di metafore ardite.", false),
+  vf("Italiano", "Carlo Goldoni è l'autore del poema \"Adone\".", false),
+
+  vf("Storia", "Nel Settecento la popolazione europea cominciò a crescere molto più velocemente rispetto ai secoli precedenti.", true),
+  mc("Storia", "Che cosa si intende per rivoluzione demografica?", ["Un forte aumento della popolazione dovuto al calo della mortalità", "Una guerra combattuta da molti Stati europei", "Un cambiamento improvviso della forma di governo", "Una diminuzione della popolazione a causa delle epidemie"], "Un forte aumento della popolazione dovuto al calo della mortalità"),
+  mc("Storia", "Che cosa contribuì a ridurre la mortalità nel Settecento?", ["Una migliore alimentazione, con patata e mais", "Il ritorno della peste nera in Europa", "L'aumento delle carestie nelle campagne", "La diminuzione dei raccolti di cereali"], "Una migliore alimentazione, con patata e mais"),
+  mc("Storia", "Che cos'era il catasto?", ["Un registro dei terreni e delle proprietà", "Un tipo di tassa", "Un'organizzazione dei contadini", "Un sistema di governo"], "Un registro dei terreni e delle proprietà"),
+  vf("Storia", "La rivoluzione demografica del Settecento fu causata da un forte aumento della mortalità.", false),
+  mc("Storia", "Quali erano i tre ordini della società di antico regime?", ["Clero, nobiltà e Terzo stato", "Re, soldati e mercanti", "Operai, borghesi e contadini", "Papa, imperatore e re"], "Clero, nobiltà e Terzo stato"),
+  vf("Storia", "Nella società di antico regime i privilegi dipendevano soprattutto dalla nascita.", true),
+  mc("Storia", "Quale ordine comprendeva la grande maggioranza della popolazione?", ["Il Terzo stato", "Il clero", "La nobiltà", "La famiglia reale"], "Il Terzo stato"),
+  vf("Storia", "Nell'antico regime il clero e la nobiltà pagavano la maggior parte delle tasse.", false),
+  vf("Storia", "Nella società di antico regime tutti avevano gli stessi diritti davanti alla legge.", false),
+  mc("Storia", "Qual era la principale attività economica dell'Europa di antico regime?", ["L'agricoltura", "L'industria meccanica", "L'informatica", "Il turismo"], "L'agricoltura"),
+  mc("Storia", "Chi perfezionò la macchina a vapore nel Settecento?", ["James Watt", "Isaac Newton", "Thomas Edison", "Benjamin Franklin"], "James Watt"),
+  mc("Storia", "In quale paese cominciò la Rivoluzione industriale?", ["Inghilterra", "Italia", "Spagna", "Russia"], "Inghilterra"),
+  vf("Storia", "La macchina a vapore permise di usare una nuova fonte di energia nelle fabbriche e nelle miniere.", true),
+  mc("Storia", "Che cos'era il luddismo?", ["Una protesta di operai che distruggevano le macchine", "Una religione nata nell'Inghilterra del Settecento", "Un partito politico formato da nobili", "Un nuovo tipo di telaio meccanico"], "Una protesta di operai che distruggevano le macchine"),
+  vf("Storia", "I luddisti erano i proprietari delle fabbriche che compravano le nuove macchine.", false),
+  vf("Storia", "La Rivoluzione industriale cominciò in Italia.", false),
+
+  mc("Italiano", "Chi scrisse il Decameron?", ["Giovanni Boccaccio", "Dante Alighieri", "Francesco Petrarca", "Ludovico Ariosto"], "Giovanni Boccaccio"),
+  vf("Italiano", "Nel Decameron un gruppo di giovani si rifugia in campagna per sfuggire alla peste del 1348.", true),
+  mc("Italiano", "Quante novelle contiene il Decameron?", ["100", "50", "10", "365"], "100"),
+  mc("Italiano", "Quale poeta guida Dante nell'Inferno e nel Purgatorio?", ["Virgilio", "Omero", "Orazio", "Petrarca"], "Virgilio"),
+  vf("Italiano", "Dante scrisse la Divina Commedia in latino.", false),
+  vf("Italiano", "Il Decameron è scritto in versi, in forma di poema.", false),
+  mc("Italiano", "Come si chiamano le tre parti (cantiche) della Divina Commedia?", ["Inferno, Purgatorio e Paradiso", "Infanzia, giovinezza e vecchiaia", "Terra, mare e cielo", "Peccato, pena e premio"], "Inferno, Purgatorio e Paradiso")
+];
+
+// 3. INIZIALIZZAZIONE E TABELLONE
+function avviaPartita(numeroGiocatori) {
+  contestoAudio();
+  // La musica parte da sola alla prima partita (il browser richiede un click per l'audio)
+  if (!musicaAutoAvviata) {
+    musicaAutoAvviata = true;
+    musicaAttiva = true;
+    document.getElementById("btnMusica").innerText = "🎵 Musica: sì";
+    avviaMusica();
+  }
+  suonoClick();
+  giocatori = [];
+  for (let i = 0; i < numeroGiocatori; i++) {
+    giocatori.push({ id: i, nome: CONFIG_GIOCATORI[i].nome, colore: CONFIG_GIOCATORI[i].colore, posizione: 0, posizionePrecedente: 0 });
+  }
+  turnoCorrente = 0;
+  domandeDisponibili = [];
+  storicoCaselle = {};
+  classifica = [];
+  quizFinale = null;
+  document.getElementById("classifica").style.display = "none";
+
+  document.getElementById("pannelloSetup").style.display = "none";
+  document.getElementById("pannelloGioco").style.display = "block";
+  document.getElementById("btnTira").style.display = "inline-block";
+  document.getElementById("btnTira").disabled = false;
+  document.getElementById("btnRicomincia").style.display = "none";
+  document.getElementById("statoGioco").innerHTML = "Tira i dadi per iniziare la partita!";
+  const dadiEl = document.getElementById("dadi");
+  dadiEl.className = "";
+  dadiEl.innerHTML = htmlDado(3) + htmlDado(4);
+
+  creaTabellone();
+  aggiornaIndicatoreTurno();
+}
+
+function tornaAlMenu() {
+  suonoClick();
+  document.getElementById("pannelloSetup").style.display = "block";
+  document.getElementById("pannelloGioco").style.display = "none";
+  document.getElementById("tabellone").innerHTML = "";
+  document.getElementById("classifica").style.display = "none";
+}
+
+function htmlDado(n) {
+  const PUNTI = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  let s = '<div class="die">';
+  for (let i = 0; i < 9; i++) s += `<span class="${PUNTI[n].includes(i) ? "pip" : ""}"></span>`;
+  return s + "</div>";
+}
+
+function aggiornaLegenda() {
+  document.getElementById("legendaGiocatori").innerHTML = giocatori.map((g, i) => `
+    <div class="badge-giocatore${i === turnoCorrente ? " attivo" : ""}" style="--c:${g.colore}">
+      <span class="pallino-legenda"></span>${g.nome}
+      <span class="pos">${g.arrivato ? (MEDAGLIE[g.arrivato - 1] || g.arrivato + "°") : g.posizione + 1}</span>
+      <span class="barra"><i style="width:${(g.posizione / (TOTALE_CASELLE - 1)) * 100}%"></i></span>
+    </div>`).join("");
+}
+
+function creaCasella(i) {
+  const numero = i + 1;
+  const casella = document.createElement("div");
+  casella.classList.add("casella");
+  casella.id = `casella-${i}`;
+
+  let icona = "🦆", etichetta = "";
+  if (i === 0) { casella.classList.add("partenza"); icona = "🚩"; etichetta = "Partenza"; }
+  else if (i === TOTALE_CASELLE - 1) { casella.classList.add("arrivo"); icona = "🏁"; etichetta = "Arrivo"; }
+  else if (èQuiz(i)) { casella.classList.add("speciale"); icona = "❓"; etichetta = "Quiz"; }
+  else if (BONUS[numero]) { casella.classList.add("bonus"); icona = "🐸"; etichetta = `Avanti +${BONUS[numero]}`; }
+  else if (PENALITA[numero]) { casella.classList.add("penalita"); icona = "🐌"; etichetta = `Indietro -${PENALITA[numero]}`; }
+  else casella.classList.add("vuota");
+
+  casella.innerHTML = `<span class="num">${numero}</span><span class="icona">${icona}</span><span class="etichetta-casella">${etichetta}</span><div class="contenitore-segnalini" id="segnalini-${i}"></div>`;
+  return casella;
+}
+
+function creaTabellone() {
+  const tabelloneDiv = document.getElementById("tabellone");
+  tabelloneDiv.innerHTML = "";
+  const righe = TOTALE_CASELLE / COLONNE;
+  for (let r = 0; r < righe; r++) {
+    const indici = [];
+    for (let c = 0; c < COLONNE; c++) indici.push(r * COLONNE + c);
+    if (r % 2 === 1) indici.reverse();
+    indici.forEach(i => tabelloneDiv.appendChild(creaCasella(i)));
+  }
+  aggiornaGraficaSegnalini();
+}
+
+function aggiornaGraficaSegnalini() {
+  const prima = {};
+  giocatori.forEach(g => {
+    const el = document.getElementById(`seg-${g.id}`);
+    if (el && el.getBoundingClientRect) prima[g.id] = el.getBoundingClientRect();
+  });
+
+  for (let i = 0; i < TOTALE_CASELLE; i++) {
+    const cont = document.getElementById(`segnalini-${i}`);
+    if (cont) cont.innerHTML = "";
+    const cas = document.getElementById(`casella-${i}`);
+    if (cas) cas.classList.remove("corrente");
+  }
+  giocatori.forEach(g => {
+    const cont = document.getElementById(`segnalini-${g.posizione}`);
+    if (cont) {
+      const s = document.createElement("div");
+      s.classList.add("segnalino");
+      if (g.id === turnoCorrente) s.classList.add("attivo");
+      s.id = `seg-${g.id}`;
+      s.style.setProperty("--c", g.colore);
+      s.title = g.nome;
+      cont.appendChild(s);
+    }
+  });
+  const cur = giocatori[turnoCorrente];
+  if (cur) {
+    const cas = document.getElementById(`casella-${cur.posizione}`);
+    if (cas) cas.classList.add("corrente");
+  }
+
+  try {
+    giocatori.forEach(g => {
+      const el = document.getElementById(`seg-${g.id}`), r0 = prima[g.id];
+      if (!el || !r0) return;
+      const r1 = el.getBoundingClientRect();
+      const dx = r0.left - r1.left, dy = r0.top - r1.top;
+      if (!dx && !dy) return;
+      el.animate([
+        { transform: `translate(${dx}px,${dy}px)` },
+        { transform: `translate(${dx / 2}px,${dy / 2 - 22}px) scale(1.3)`, offset: 0.5 },
+        { transform: "translate(0,0)" }
+      ], { duration: 280, easing: "ease-out" });
+    });
+  } catch (e) { }
+  aggiornaLegenda();
+}
+
+function aggiornaIndicatoreTurno() {
+  const g = giocatori[turnoCorrente];
+  const rimanenti = TOTALE_CASELLE - 1 - g.posizione;
+  let extra = "";
+  if (rimanenti <= 12) {
+    extra = `<div style="font-size:14px;font-weight:normal;margin-top:4px;">Ti mancano ${rimanenti} caselle: per arrivare serve esattamente ${rimanenti}${rimanenti <= 6 ? " (tiri un solo dado)" : ""}. Poi ti aspetta la prova finale di ${DOMANDE_FINALI} domande.</div>`;
+  }
+  document.getElementById("indicatoreTurno").innerHTML = `Turno di: <span style="color:${g.colore};">${g.nome}</span>${extra}`;
+  aggiornaGraficaSegnalini();
+}
+
+function passaAlProssimoTurno() {
+  // salta i giocatori che sono già arrivati
+  do { turnoCorrente = (turnoCorrente + 1) % giocatori.length; } while (giocatori[turnoCorrente].arrivato);
+  aggiornaIndicatoreTurno();
+  suonoTurno();
+  document.getElementById("btnTira").disabled = false;
+}
+
+// SUONI E MUSICA
+let audioCtx = null, master = null, busMusica = null, eco = null;
+let suoniAttivi = true, musicaAttiva = false, musicaAutoAvviata = false;
+
+function contestoAudio() {
+  try {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.connect(audioCtx.destination);
+      master = audioCtx.createGain(); master.gain.value = 0.85; master.connect(comp);
+      busMusica = audioCtx.createGain(); busMusica.gain.value = 0.55; busMusica.connect(comp);
+      eco = audioCtx.createGain(); eco.gain.value = 0.28;
+      const ritardo = audioCtx.createDelay(); ritardo.delayTime.value = 0.17;
+      const feedback = audioCtx.createGain(); feedback.gain.value = 0.35;
+      eco.connect(ritardo); ritardo.connect(feedback); feedback.connect(ritardo); ritardo.connect(master);
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  } catch (e) {
+    return null;
+  }
+}
+
+function tono(freq, inizio, durata, tipo = "sine", volume = 0.2, freqFine = null, conEco = false, musica = false) {
+  const c = contestoAudio();
+  if (!c) return;
+  if (musica ? !musicaAttiva : !suoniAttivi) return;
+  const t = c.currentTime + inizio;
+  const osc = c.createOscillator(), gain = c.createGain();
+  osc.type = tipo;
+  osc.frequency.setValueAtTime(freq, t);
+  if (freqFine) osc.frequency.exponentialRampToValueAtTime(freqFine, t + durata);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.linearRampToValueAtTime(volume, t + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + durata);
+  osc.connect(gain);
+  gain.connect(musica ? busMusica : master);
+  if (conEco && !musica) gain.connect(eco);
+  osc.start(t);
+  osc.stop(t + durata + 0.02);
+}
+
+function rumore(inizio, durata, volume) {
+  const c = contestoAudio();
+  if (!c || !suoniAttivi) return;
+  const n = Math.floor(c.sampleRate * durata);
+  const buffer = c.createBuffer(1, n, c.sampleRate);
+  const dati = buffer.getChannelData(0);
+  for (let i = 0; i < n; i++) dati[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const sorgente = c.createBufferSource();
+  sorgente.buffer = buffer;
+  const filtro = c.createBiquadFilter();
+  filtro.type = "bandpass";
+  filtro.frequency.value = 1500 + Math.random() * 1800;
+  const gain = c.createGain();
+  gain.gain.value = volume;
+  sorgente.connect(filtro); filtro.connect(gain); gain.connect(master);
+  sorgente.start(c.currentTime + inizio);
+}
+
+const SCALA = [392, 440, 523, 587, 659, 784];
+
+function suonoClick()  { tono(700, 0, 0.05, "square", 0.05); tono(1000, 0.04, 0.06, "square", 0.04); }
+function suonoTurno()  { tono(660, 0, 0.1, "sine", 0.1, null, true); tono(880, 0.08, 0.14, "sine", 0.08, null, true); }
+function suonoPasso(n, avanti) {
+  const f = SCALA[avanti ? n % 6 : 5 - (n % 6)];
+  tono(f, 0, 0.12, "triangle", 0.16, f * 0.8);
+  tono(f / 2, 0, 0.08, "sine", 0.1);
+}
+function suonoDadi() {
+  for (let i = 0; i < 16; i++) rumore(i * 0.022 + Math.random() * 0.01, 0.03, 0.25);
+  let t = 0.38;
+  for (let i = 0; i < 8; i++) {
+    const forza = Math.pow(0.85, i);
+    rumore(t, 0.05, 0.7 * forza);
+    tono(180 + Math.random() * 120, t, 0.07, "sine", 0.25 * forza, 90);
+    t += 0.12 * Math.pow(0.78, i);
+  }
+  rumore(t + 0.03, 0.08, 0.8);
+  tono(140, t + 0.03, 0.12, "sine", 0.3, 70);
+}
+function suonoDomanda() {
+  tono(880, 0, 0.35, "sine", 0.16, null, true);
+  tono(1175, 0.16, 0.55, "sine", 0.16, null, true);
+  tono(1760, 0.16, 0.4, "sine", 0.04, null, true);
+}
+function suonoGiusto() {
+  [523, 659, 784, 1047].forEach((f, i) => {
+    tono(f, i * 0.09, 0.3, "triangle", 0.2, null, true);
+    tono(f * 2, i * 0.09 + 0.02, 0.22, "sine", 0.05, null, true);
+  });
+  tono(1568, 0.4, 0.5, "sine", 0.08, null, true);
+}
+function suonoSbagliato() {
+  [[392, 370], [370, 349], [349, 330], [311, 200]].forEach(([a, b], i) => {
+    tono(a, i * 0.26, i === 3 ? 0.7 : 0.25, "sawtooth", 0.12, b);
+    tono(a / 2, i * 0.26, i === 3 ? 0.7 : 0.25, "square", 0.04, b / 2);
+  });
+}
+function suonoBonus() {
+  tono(200, 0, 0.35, "sine", 0.25, 900);
+  tono(160, 0.38, 0.07, "square", 0.1, 120);
+  tono(190, 0.48, 0.07, "square", 0.1, 140);
+  tono(988, 0.2, 0.2, "triangle", 0.08, null, true);
+}
+function suonoPenalita() {
+  tono(900, 0, 0.7, "sine", 0.2, 150);
+  tono(220, 0.55, 0.35, "sawtooth", 0.08, 110);
+}
+function suonoVittoria() {
+  const melodia = [[523, 0, 0.14], [523, 0.15, 0.14], [523, 0.3, 0.14], [659, 0.45, 0.3], [523, 0.8, 0.16], [659, 0.97, 0.16], [784, 1.15, 0.9]];
+  melodia.forEach(([f, t, d]) => {
+    tono(f, t, d, "triangle", 0.22, null, true);
+    tono(f / 2, t, d, "square", 0.06);
+    tono(f * 2, t, d, "sine", 0.05, null, true);
+  });
+  [1047, 1319, 1568, 2093].forEach((f, i) => tono(f, 1.2 + i * 0.1, 0.6, "sine", 0.1, null, true));
+}
+
+const MELODIA = [523, 659, 784, 659, 880, 784, 659, 587, 523, 659, 784, 1047, 880, 784, 659, 587];
+const BASSO = [131, 131, 196, 196, 175, 175, 196, 196];
+let timerMusica = null, passoMusica = 0;
+
+function avviaMusica() {
+  if (timerMusica) return;
+  timerMusica = setInterval(() => {
+    if (!contestoAudio()) return;
+    const i = passoMusica % 16;
+    tono(MELODIA[i], 0, 0.3, "triangle", 0.06, null, false, true);
+    if (i % 2 === 0) tono(BASSO[(i / 2) % 8], 0, 0.5, "sine", 0.1, null, false, true);
+    passoMusica++;
+  }, 280);
+}
+function fermaMusica() { clearInterval(timerMusica); timerMusica = null; }
+
+function attivaDisattivaSuoni() {
+  suoniAttivi = !suoniAttivi;
+  document.getElementById("btnSuoni").innerText = suoniAttivi ? "🔊 Suoni" : "🔇 Suoni";
+  suonoClick();
+}
+function attivaDisattivaMusica() {
+  musicaAttiva = !musicaAttiva;
+  document.getElementById("btnMusica").innerText = musicaAttiva ? "🎵 Musica: sì" : "🎵 Musica: no";
+  if (musicaAttiva) { contestoAudio(); avviaMusica(); } else fermaMusica();
+}
+
+function mostraEffetto(emoji, testo) {
+  const el = document.createElement("div");
+  el.className = "effetto";
+  el.innerHTML = `<span class="fig">${emoji}</span><span>${testo}</span>`;
+  document.getElementById("effetti").appendChild(el);
+  setTimeout(() => el.remove(), 1700);
+}
+
+function coriandoli(quanti = 40) {
+  const box = document.getElementById("effetti");
+  const colori = ["#e74c3c", "#f1c40f", "#2ecc71", "#3498db", "#9b59b6", "#ff7eb3", "#4fe3ff"];
+  for (let i = 0; i < quanti; i++) {
+    const c = document.createElement("div");
+    c.className = "coriandolo";
+    c.style.cssText = `background:${colori[i % colori.length]};border-radius:${i % 3 === 0 ? "50%" : "2px"};--dx:${(Math.random() * 2 - 1) * 380}px;--dy:${-120 - Math.random() * 300}px;--r:${Math.random() * 720}deg`;
+    box.appendChild(c);
+    setTimeout(() => c.remove(), 1600);
+  }
+}
+
+function scuoti(id) {
+  const el = document.getElementById(id);
+  el.classList.add("scuoti");
+  setTimeout(() => el.classList.remove("scuoti"), 600);
+}
+
+// 4. LOGICA DI GIOCO
+function dado() { return Math.floor(Math.random() * 6) + 1; }
+
+function tiraDadi(rimanenti) {
+  if (rimanenti <= 6) {
+    const d = dado();
+    return { dado1: d, dado2: null, totale: d, singolo: true };
+  }
+  const dado1 = dado(), dado2 = dado();
+  return { dado1, dado2, totale: dado1 + dado2, singolo: false };
+}
+
+function muoviPedone(g, destinazione, dopo, n = 0) {
+  if (g.posizione === destinazione) { dopo(); return; }
+  const avanti = destinazione > g.posizione;
+  g.posizione += avanti ? 1 : -1;
+  aggiornaGraficaSegnalini();
+  suonoPasso(n, avanti);
+  const cas = document.getElementById(`casella-${g.posizione}`);
+  if (cas && cas.scrollIntoView) { try { cas.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
+  setTimeout(() => muoviPedone(g, destinazione, dopo, n + 1), 300);
+}
+
+// Il giocatore ha superato la prova finale: entra in classifica
+function completaArrivo(g, testoLancio) {
+  const stato = document.getElementById("statoGioco");
+  const btnTira = document.getElementById("btnTira");
+  classifica.push(g);
+  g.arrivato = classifica.length;
+  const ancora = giocatori.filter(p => !p.arrivato);
+  suonoVittoria();
+  coriandoli(70);
+  setTimeout(() => coriandoli(50), 400);
+  if (ancora.length <= 1) {
+    // l'ultimo giocatore rimasto chiude la classifica
+    if (ancora.length === 1) { classifica.push(ancora[0]); ancora[0].arrivato = classifica.length; }
+    aggiornaLegenda();
+    mostraEffetto("🏆", `${classifica[0].nome} vince!`);
+    stato.innerHTML = `🏁 <strong>La partita è finita!</strong>`;
+    btnTira.style.display = "none";
+    document.getElementById("btnRicomincia").style.display = "inline-block";
+    setTimeout(mostraClassifica, 1800);
+  } else {
+    aggiornaLegenda();
+    mostraEffetto(MEDAGLIE[g.arrivato - 1] || "🏅", `${g.nome} arriva ${g.arrivato}°!`);
+    stato.innerHTML = `🏅 Prova finale superata! <strong>${g.nome} arriva ${g.arrivato}°</strong>. La partita continua!`;
+    setTimeout(passaAlProssimoTurno, 1800);
+  }
+}
+
+// Prova finale: il giocatore è sull'ultima casella e risponde a DOMANDE_FINALI domande
+function avviaProvaFinale(g, testoLancio) {
+  quizFinale = { g, testoLancio, indice: 0, corrette: 0 };
+  document.getElementById("statoGioco").innerHTML =
+    `${testoLancio}: il numero esatto! 🏁 <strong>${g.nome}</strong> è all'ultima casella: ora la <strong>prova finale</strong> (${DOMANDE_FINALI} domande: devi rispondere giusto a tutte, un errore e non vinci).`;
+  mostraEffetto("🏁", "Prova finale!");
+  setTimeout(mostraQuiz, 1500);
+}
+
+function concludiProvaFinale() {
+  const { g, testoLancio, corrette } = quizFinale;
+  quizFinale = null;
+  const stato = document.getElementById("statoGioco");
+  if (corrette === DOMANDE_FINALI) {
+    stato.innerHTML = `✅ <strong>${g.nome}</strong> ha risposto giusto a tutte le ${DOMANDE_FINALI} domande!`;
+    completaArrivo(g, testoLancio);
+  } else {
+    mostraEffetto("💥", "Prova non superata");
+    scuoti("pannelloGioco");
+    scuoti("tabellone");
+    stato.innerHTML = `❌ <strong>${g.nome}</strong> ha sbagliato una domanda della prova finale e non vince. Torni alla casella ${g.posizionePrecedente + 1}.`;
+    setTimeout(() => muoviPedone(g, g.posizionePrecedente, passaAlProssimoTurno), 900);
+  }
+}
+
+function giocaTurno() {
+  const btnTira = document.getElementById("btnTira");
+  btnTira.disabled = true;
+
+  const g = giocatori[turnoCorrente];
+  const ULTIMA = TOTALE_CASELLE - 1;
+  const rimanenti = ULTIMA - g.posizione;
+  const lancio = tiraDadi(rimanenti);
+  const stato = document.getElementById("statoGioco");
+  const tirato = lancio.singolo ? `${lancio.totale} (dado singolo)` : `${lancio.totale} (${lancio.dado1}+${lancio.dado2})`;
+  const testoLancio = `<strong>${g.nome}</strong> ha tirato <strong>${tirato}</strong>`;
+
+  g.posizionePrecedente = g.posizione;
+  suonoDadi();
+  stato.innerHTML = `<strong>${g.nome}</strong> tira i dadi... 🎲`;
+
+  const dadiEl = document.getElementById("dadi");
+  dadiEl.classList.remove("atterra");
+  dadiEl.classList.add("rotola");
+  const girando = setInterval(() => {
+    dadiEl.innerHTML = lancio.singolo ? htmlDado(dado()) : htmlDado(dado()) + htmlDado(dado());
+  }, 90);
+
+  setTimeout(() => {
+    clearInterval(girando);
+    dadiEl.classList.remove("rotola");
+    dadiEl.innerHTML = lancio.singolo ? htmlDado(lancio.dado1) : htmlDado(lancio.dado1) + htmlDado(lancio.dado2);
+    dadiEl.classList.add("atterra");
+
+    if (lancio.totale === rimanenti) {
+      stato.innerHTML = `${testoLancio}: il numero esatto!`;
+      muoviPedone(g, ULTIMA, () => avviaProvaFinale(g, testoLancio));
+      return;
+    }
+
+    if (lancio.totale > rimanenti) {
+      stato.innerHTML = `${testoLancio}: troppo alto! Per arrivare serviva esattamente <strong>${rimanenti}</strong>. Resti alla casella ${g.posizione + 1}.`;
+      suonoSbagliato();
+      setTimeout(passaAlProssimoTurno, 1400);
+      return;
+    }
+
+    stato.innerHTML = `${testoLancio} e va alla casella <strong>${g.posizione + lancio.totale + 1}</strong>.`;
+    muoviPedone(g, g.posizione + lancio.totale, () => {
+      const numero = g.posizione + 1;
+      if (BONUS[numero]) {
+        suonoBonus();
+        mostraEffetto("🐸", `Salto avanti! +${BONUS[numero]}`);
+        setTimeout(() => {
+          muoviPedone(g, Math.min(g.posizione + BONUS[numero], ULTIMA - 1), () => {
+            stato.innerHTML += `<br>⏩ Casella bonus: avanzi di ${BONUS[numero]} e vai alla casella <strong>${g.posizione + 1}</strong>!`;
+            setTimeout(passaAlProssimoTurno, 900);
+          });
+        }, 500);
+      } else if (PENALITA[numero]) {
+        suonoPenalita();
+        mostraEffetto("🐌", `Indietro di ${PENALITA[numero]}...`);
+        setTimeout(() => {
+          muoviPedone(g, Math.max(g.posizione - PENALITA[numero], 0), () => {
+            stato.innerHTML += `<br>⏪ Che sfortuna: torni indietro di ${PENALITA[numero]} e vai alla casella <strong>${g.posizione + 1}</strong>.`;
+            setTimeout(passaAlProssimoTurno, 900);
+          });
+        }, 500);
+      } else if (èQuiz(g.posizione)) {
+        setTimeout(mostraQuiz, 600);
+      } else {
+        setTimeout(passaAlProssimoTurno, 500);
+      }
+    });
+  }, 1100);
+}
+
+// 5. QUIZ
+function mescola(array) {
+  const a = [...array];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const domandaValida = d => d.domanda && Array.isArray(d.opzioni) && d.opzioni.length > 1 && d.rispostaCorretta;
+
+function estraiDomandaCasuale(posizione) {
+  const valide = databaseDomande.filter(domandaValida);
+  if (valide.length === 0) return null;
+
+  if (!storicoCaselle[posizione]) storicoCaselle[posizione] = new Set();
+  const storico = storicoCaselle[posizione];
+
+  if (domandeDisponibili.length === 0) domandeDisponibili = mescola(valide);
+
+  let scelta;
+  const i = domandeDisponibili.findIndex(d => !storico.has(d.domanda));
+  if (i !== -1) {
+    scelta = domandeDisponibili.splice(i, 1)[0];
+  } else {
+    let candidate = valide.filter(d => !storico.has(d.domanda));
+    if (candidate.length === 0) { storico.clear(); candidate = valide; }
+    scelta = candidate[Math.floor(Math.random() * candidate.length)];
+    const k = domandeDisponibili.indexOf(scelta);
+    if (k !== -1) domandeDisponibili.splice(k, 1);
+  }
+  storico.add(scelta.domanda);
+  return scelta;
+}
+
+function mostraQuiz() {
+  const g = giocatori[turnoCorrente];
+  const domanda = estraiDomandaCasuale(g.posizione);
+
+  if (!domanda) {
+    if (quizFinale) { concludiProvaFinale(); return; }
+    passaAlProssimoTurno();
+    return;
+  }
+
+  const prefisso = quizFinale ? `🏁 Prova finale ${quizFinale.indice + 1}/${DOMANDE_FINALI} • ` : "";
+  document.querySelector("#quizModal .modal-content").style.borderTopColor = quizFinale ? "#dc3545" : "#f0b400";
+  document.getElementById("categoriaQuiz").innerText = `${prefisso}${domanda.categoria || "Quiz"} • ${domanda.tipo === "vf" ? "Vero o falso" : "Scelta multipla"} • ${g.nome}`;
+  document.getElementById("testoDomanda").innerText = domanda.domanda;
+
+  const opzioniDiv = document.getElementById("opzioniRisposta");
+  opzioniDiv.innerHTML = "";
+  (domanda.tipo === "vf" ? domanda.opzioni : mescola(domanda.opzioni)).forEach(opzione => {
+    const btn = document.createElement("button");
+    btn.classList.add("btn-risposta");
+    btn.innerText = opzione;
+    btn.dataset.v = opzione;
+    btn.onclick = () => verificaRisposta(opzione, domanda.rispostaCorretta);
+    opzioniDiv.appendChild(btn);
+  });
+
+  suonoDomanda();
+  document.getElementById("quizModal").style.display = "flex";
+}
+
+function verificaRisposta(rispostaScelta, rispostaCorretta) {
+  const statoDiv = document.getElementById("statoGioco");
+  const g = giocatori[turnoCorrente];
+  const esatta = rispostaScelta === rispostaCorretta;
+
+  document.querySelectorAll("#opzioniRisposta button").forEach(b => {
+    b.disabled = true;
+    if (b.dataset.v === rispostaCorretta) b.classList.add("giusta");
+    else if (b.dataset.v === rispostaScelta) b.classList.add("sbagliata");
+  });
+
+  // Prova finale: si passa alla domanda successiva, il verdetto arriva alla fine
+  if (quizFinale) {
+    if (esatta) { quizFinale.corrette++; suonoGiusto(); } else suonoSbagliato();
+    setTimeout(() => {
+      document.getElementById("quizModal").style.display = "none";
+      if (esatta) { coriandoli(25); mostraEffetto("🎉", "Esatto!"); }
+      else mostraEffetto("💥", "Sbagliato!");
+      statoDiv.innerHTML = esatta
+        ? `✅ <strong>Esatto!</strong> (${quizFinale.corrette} giuste su ${quizFinale.indice + 1})`
+        : `❌ <strong>Sbagliato.</strong> La risposta giusta era <em>"${rispostaCorretta}"</em>.`;
+      quizFinale.indice++;
+      // al primo errore la prova finisce subito; altrimenti si va avanti fino all'ultima domanda
+      if (esatta && quizFinale.indice < DOMANDE_FINALI) setTimeout(mostraQuiz, 1300);
+      else setTimeout(concludiProvaFinale, 1300);
+    }, esatta ? 1000 : 2000);
+    return;
+  }
+
+  if (esatta) {
+    suonoGiusto();
+    setTimeout(() => {
+      document.getElementById("quizModal").style.display = "none";
+      coriandoli();
+      mostraEffetto("🎉", "Esatto!");
+      statoDiv.innerHTML = `✅ <strong>Risposta esatta, ${g.nome}!</strong> Resti alla casella ${g.posizione + 1}.`;
+      setTimeout(passaAlProssimoTurno, 700);
+    }, 1000);
+  } else {
+    suonoSbagliato();
+    setTimeout(() => {
+      document.getElementById("quizModal").style.display = "none";
+      mostraEffetto("💥", "Sbagliato!");
+      scuoti("pannelloGioco");
+      scuoti("tabellone");
+      statoDiv.innerHTML = `❌ <strong>Risposta errata, ${g.nome}!</strong> La risposta giusta era <em>"${rispostaCorretta}"</em>. Torni alla casella ${g.posizionePrecedente + 1}.`;
+      setTimeout(() => muoviPedone(g, g.posizionePrecedente, passaAlProssimoTurno), 700);
+    }, 2000);
+  }
+}
+
+function mostraClassifica() {
+  const box = document.getElementById("classifica");
+  box.innerHTML = "<h3>🏆 Classifica finale</h3>" + classifica.map((g, i) => `
+    <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;margin:6px 0;border-radius:12px;background:#fff;border-left:8px solid ${g.colore};font-size:${i === 0 ? 20 : 17}px;font-weight:700;text-align:left">
+      <span style="font-size:26px;min-width:34px">${MEDAGLIE[i] || (i + 1) + "°"}</span>
+      <span style="flex:1;color:${g.colore}">${g.nome}</span>
+      <span style="font-size:13px;font-weight:normal;color:#555">${i + 1}° posto${g.posizione < TOTALE_CASELLE - 1 ? " · casella " + (g.posizione + 1) : ""}</span>
+    </div>`).join("");
+  box.style.display = "block";
+  try { box.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+}
+
+document.addEventListener("keydown", e => {
+  if (e.code !== "Space" || (e.target && e.target.tagName === "BUTTON")) return;
+  const gioco = document.getElementById("pannelloGioco");
+  const btn = document.getElementById("btnTira");
+  const quizAperto = document.getElementById("quizModal").style.display === "flex";
+  if (gioco.style.display !== "none" && btn.style.display !== "none" && !btn.disabled && !quizAperto) {
+    e.preventDefault();
+    giocaTurno();
+  }
+});
+</script>
+</body>
+</html>
